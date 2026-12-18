@@ -3,7 +3,7 @@ Exam question prediction module.
 Predicts likely exam questions based on study material.
 """
 
-from typing import List, Dict, Optional
+from typing import Any, List, Dict, Optional
 from enum import Enum
 import random
 from collections import Counter
@@ -78,10 +78,10 @@ class ExamPredictor:
             return []
 
         questions = []
-        questions.extend(self._generate_definition_questions(text, max(1, int(num_questions * 0.2))))
-        questions.extend(self._generate_concept_questions(text, max(1, int(num_questions * 0.3))))
-        questions.extend(self._generate_mcq(text, max(1, int(num_questions * 0.25))))
-        questions.extend(self._generate_short_answer_questions(text, max(1, int(num_questions * 0.25))))
+        questions.extend(self._generate_definition_questions(text, max(1, int(num_questions * 0.2)), doc))
+        questions.extend(self._generate_concept_questions(text, max(1, int(num_questions * 0.3)), doc))
+        questions.extend(self._generate_mcq(text, max(1, int(num_questions * 0.25)), doc))
+        questions.extend(self._generate_short_answer_questions(text, max(1, int(num_questions * 0.25)), doc))
 
         final_questions = questions[:num_questions]
         Logger.log(f"Generated {len(final_questions)} predicted exam questions")
@@ -89,7 +89,7 @@ class ExamPredictor:
         self.predicted_questions = final_questions
         return final_questions
 
-    def _generate_definition_questions(self, text: str, num: int) -> List[ExamQuestion]:
+    def _generate_definition_questions(self, text: str, num: int, doc: Optional[Any] = None) -> List[ExamQuestion]:
         questions = []
         definitions = self.nlp.extract_definitions(text)
 
@@ -109,7 +109,12 @@ class ExamPredictor:
 
         return questions
 
-    def _generate_concept_questions(self, text: str, num: int) -> List[ExamQuestion]:
+    def _generate_concept_questions(self, text: str, num: int, doc: Optional[Any] = None) -> List[ExamQuestion]:
+        if doc is None:
+            doc = self.nlp.process(text)
+        if not doc:
+            return []
+
         questions = []
         topics = self.nlp.extract_topics(text, top_n=max(5, num * 2))
 
@@ -122,7 +127,7 @@ class ExamPredictor:
             ]
             question = random.choice(templates)
             probability = self._estimate_probability(topic, text)
-            sentences = [sent.text for sent in self.nlp.process(text).sents if topic.lower() in sent.text.lower()]
+            sentences = [sent.text for sent in doc.sents if topic.lower() in sent.text.lower()]
             answer = sentences[0] if sentences else "See study material"
 
             questions.append(
@@ -138,15 +143,20 @@ class ExamPredictor:
 
         return questions
 
-    def _generate_mcq(self, text: str, num: int) -> List[ExamQuestion]:
+    def _generate_mcq(self, text: str, num: int, doc: Optional[Any] = None) -> List[ExamQuestion]:
+        if doc is None:
+            doc = self.nlp.process(text)
+        if not doc:
+            return []
+
         questions = []
         topics = self.nlp.extract_topics(text, top_n=max(5, num * 2))
-        phrase_pool = [phrase for phrase in self.nlp.extract_noun_phrases(self.nlp.process(text)) if phrase]
+        phrase_pool = [phrase for phrase in self.nlp.extract_noun_phrases(doc) if phrase]
 
         for topic in topics[:num]:
             question = f"Which statement best describes {topic}?"
             wrong_answers = self._generate_distractors(topic, phrase_pool, num_distractors=3)
-            sentences = [sent.text for sent in self.nlp.process(text).sents if topic.lower() in sent.text.lower()]
+            sentences = [sent.text for sent in doc.sents if topic.lower() in sent.text.lower()]
             correct_answer = sentences[0] if sentences else f"{topic} is important"
 
             options = [correct_answer] + wrong_answers
@@ -167,9 +177,14 @@ class ExamPredictor:
 
         return questions
 
-    def _generate_short_answer_questions(self, text: str, num: int) -> List[ExamQuestion]:
+    def _generate_short_answer_questions(self, text: str, num: int, doc: Optional[Any] = None) -> List[ExamQuestion]:
+        if doc is None:
+            doc = self.nlp.process(text)
+        if not doc:
+            return []
+
         questions = []
-        keywords = self.nlp.extract_keywords_nlp(self.nlp.process(text), top_n=num)
+        keywords = self.nlp.extract_keywords_nlp(doc, top_n=num)
 
         for keyword, _ in keywords[:num]:
             templates = [
@@ -180,7 +195,7 @@ class ExamPredictor:
             ]
             question = random.choice(templates)
             probability = self._estimate_probability(keyword, text)
-            sentences = [sent.text for sent in self.nlp.process(text).sents if keyword.lower() in sent.text.lower()]
+            sentences = [sent.text for sent in doc.sents if keyword.lower() in sent.text.lower()]
             answer = sentences[0] if sentences else f"{keyword} is discussed in the material"
 
             questions.append(
@@ -197,9 +212,12 @@ class ExamPredictor:
         return questions
 
     def _estimate_probability(self, term: str, text: str) -> ExamProbability:
-        freq = text.lower().count(term.lower())
-        position_ratio = text.lower().find(term.lower()) / max(len(text), 1)
-        score = freq + 2 * (1 - position_ratio)
+        text_lower = text.lower()
+        term_lower = term.lower()
+        freq = text_lower.count(term_lower)
+        first_position = text_lower.find(term_lower)
+        position_score = 0 if first_position < 0 else 2 * (1 - first_position / max(len(text_lower), 1))
+        score = freq + position_score
 
         if score > 8:
             return ExamProbability.HIGH

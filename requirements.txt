@@ -14,15 +14,15 @@ customtkinter>=5.0.0
 json5>=0.9.0
 
 # Development (optional)
-# black>=23.0.0
-# flake8>=6.0.0
-# pytest>=7.0.0
+black>=23.0.0
+flake8>=6.0.0
+pytest>=7.0.0
 
 # Optional advanced local NLP, install only if you already have local model files
 # and do not mind slower startup/processing:
-# spacy>=3.5.0
-# numpy>=1.24.0
-# sentence-transformers>=2.3.0
-# transformers>=4.40.0
-# torch>=2.0.0
-# spacy-transformers>=1.1.0
+spacy>=3.5.0
+numpy>=1.24.0
+sentence-transformers>=2.3.0
+transformers>=4.40.0
+torch>=2.0.0
+spacy-transformers>=1.1.0
